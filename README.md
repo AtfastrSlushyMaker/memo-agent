@@ -28,7 +28,17 @@ The agent service must never connect directly to MEMO's database or decide wheth
 
 ## Current status
 
-The repository now contains the first trust-boundary slice: liveness/readiness checks, a Spring-issued delegated-token contract, a protected identity endpoint, and a capability-filtered read-only tool catalog. Business tools, search, and model providers will build on this contract.
+The read-only command/search release is implemented end to end. It includes:
+
+- Spring-issued, short-lived delegated tokens tied to one agent run
+- Capability-filtered tools with a second capability check in Spring
+- Tenant-scoped context, Workday, leave, ticket, people, room, and federated search tools
+- Deterministic fallback answers when no model key is configured
+- Groq-compatible tool calling with bounded rounds and streamed final answers
+- Prompt-injection-safe system rules, source identifiers, and Spring audit events
+- Angular command palette integration through the trusted Spring proxy
+
+Mutations, action confirmation, policy/document retrieval, and Typesense projections remain deliberately out of this read-only release.
 
 ## Local development
 
@@ -37,8 +47,10 @@ python3.11 -m venv .venv
 source .venv/bin/activate
 python -m pip install -e '.[dev]'
 cp .env.example .env
-uvicorn app.main:app --reload --port 8090
+uvicorn app.main:app --reload --port 8010
 ```
+
+Set `MEMO_AGENT_TOKEN_SECRET` to the same dedicated delegation secret used by the Spring backend. Set `MEMO_GROQ_API_KEY` only in the agent service environment; it is never sent to Angular or stored in the MEMO repository. If the Groq key is empty, deterministic read-only answers remain available for Workday, leave, ticket, and search queries.
 
 Run tests:
 
@@ -46,16 +58,15 @@ Run tests:
 pytest
 ```
 
-The service health endpoint is available at `http://localhost:8090/health`.
+The service health endpoint is available at `http://localhost:8010/health` and readiness is available at `http://localhost:8010/ready`.
 
 ## Planned service shape
 
 ```text
 app/
 ├── api/          HTTP endpoints and streaming responses
-├── orchestration/Run lifecycle, context, and model routing
-├── providers/    Groq and future model-provider adapters
-├── tools/        Narrow Spring-owned tool clients
+├── orchestration/Run lifecycle, context, model routing, and bounded tool loop
+├── tools/        Narrow Spring-owned tool clients and schemas
 ├── security/     Delegated service-token validation
 ├── guardrails/   Prompt-injection and data-minimization policies
 └── evaluation/   Scenario and contract evaluation
@@ -82,3 +93,7 @@ Current protected endpoints:
 
 - `GET /v1/agent/identity`
 - `GET /v1/agent/tools`
+- `POST /v1/agent/ask`
+- `POST /v1/agent/ask/stream`
+
+The browser does not call these routes directly. Angular calls Spring at `/api/agent`; Spring creates a run-scoped delegation and proxies the request to this service.

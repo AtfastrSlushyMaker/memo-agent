@@ -28,3 +28,15 @@ def get_agent_principal(
             detail="Invalid delegated agent token",
             headers={"WWW-Authenticate": "Bearer"},
         ) from exc
+
+
+def get_agent_token(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
+) -> str:
+    if credentials is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="A delegated agent token is required",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return credentials.credentials

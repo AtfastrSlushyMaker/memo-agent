@@ -42,7 +42,87 @@ READ_ONLY_TOOLS = (
         description="Search rooms and availability within the caller's organization.",
         required_capability="rooms.read.availability",
     ),
+    ToolDefinition(
+        name="memo.search",
+        description="Search visible people, departments, rooms, announcements, tickets, and leave records.",
+        required_capability="search.read.tenant",
+    ),
 )
+
+
+TOOL_SCHEMAS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "memo.get_my_context",
+            "description": "Read the caller's organization, role, department, manager, and enabled features.",
+            "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "memo.get_my_workday",
+            "description": "Read the caller's availability, active work session, and today's workday summary.",
+            "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "memo.get_my_leave_summary",
+            "description": "Read the caller's leave balances, recent requests, and approved days this year.",
+            "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "memo.get_my_tickets",
+            "description": "Read IT tickets visible to the caller and a compact ticket summary.",
+            "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "memo.search_people",
+            "description": "Search the visible people directory.",
+            "parameters": {
+                "type": "object",
+                "properties": {"query": {"type": "string"}, "limit": {"type": "integer", "minimum": 1, "maximum": 20}},
+                "required": ["query"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "memo.search_rooms",
+            "description": "Search rooms visible in the caller's organization.",
+            "parameters": {
+                "type": "object",
+                "properties": {"query": {"type": "string"}, "limit": {"type": "integer", "minimum": 1, "maximum": 20}},
+                "required": ["query"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "memo.search",
+            "description": "Search all visible MEMO records by title, name, department, status, or content.",
+            "parameters": {
+                "type": "object",
+                "properties": {"query": {"type": "string"}, "limit": {"type": "integer", "minimum": 1, "maximum": 30}},
+                "required": ["query"],
+                "additionalProperties": False,
+            },
+        },
+    },
+]
 
 
 def available_tools(principal: AgentPrincipal) -> tuple[ToolDefinition, ...]:
