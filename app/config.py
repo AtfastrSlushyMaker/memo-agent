@@ -14,6 +14,10 @@ class Settings(BaseSettings):
     agent_environment: str = "development"
     agent_version: str = "0.1.0"
     backend_base_url: str = "http://localhost:8089"
+    agent_token_secret: str = ""
+    agent_token_issuer: str = "memo-backend"
+    agent_token_audience: str = "memo-agent"
+    agent_token_algorithm: str = "HS256"
 
 
 @lru_cache

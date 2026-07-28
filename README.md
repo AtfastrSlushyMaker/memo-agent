@@ -28,7 +28,7 @@ The agent service must never connect directly to MEMO's database or decide wheth
 
 ## Current status
 
-The repository currently contains the runnable service foundation and an operational health endpoint. Business tools, search, model providers, and delegated service authentication will be added only after their contracts are defined against the existing MEMO codebase.
+The repository now contains the first trust-boundary slice: liveness/readiness checks, a Spring-issued delegated-token contract, a protected identity endpoint, and a capability-filtered read-only tool catalog. Business tools, search, and model providers will build on this contract.
 
 ## Local development
 
@@ -63,4 +63,22 @@ app/
 
 ## Related project
 
-MEMO's main application remains the source of truth for business behavior. The main repository will link to this service once the GitHub repository is published.
+MEMO's main application remains the source of truth for business behavior. See the [main MEMO repository](https://github.com/AtfastrSlushyMaker/memo) for the Spring Boot application, Angular frontend, and product documentation.
+
+## Service contract
+
+Protected routes require a short-lived Spring-issued JWT with:
+
+- `kind`: `memo-agent-delegation`
+- `user_id` and `organization_id`
+- `role`
+- `run_id` and `jti`
+- `capabilities`
+- standard `iss`, `aud`, `iat`, and `exp` claims
+
+The agent uses capabilities to select tools, but capabilities are not a replacement for Spring authorization. Every future tool call must be reauthorized by MEMO against current tenant and relationship state.
+
+Current protected endpoints:
+
+- `GET /v1/agent/identity`
+- `GET /v1/agent/tools`
