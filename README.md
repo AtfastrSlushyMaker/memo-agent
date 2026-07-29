@@ -97,3 +97,20 @@ Current protected endpoints:
 - `POST /v1/agent/ask/stream`
 
 The browser does not call these routes directly. Angular calls Spring at `/api/agent`; Spring creates a run-scoped delegation and proxies the request to this service.
+
+## Streaming and failure contract
+
+- The browser authenticates only with Spring. It never receives this service's delegated token and never calls `:8010` directly.
+- Spring streams to Uvicorn over HTTP/1.1. Java `HttpClient` cleartext HTTP/2 upgrades are unsupported by Uvicorn and must remain disabled for this integration.
+- Only an initial Spring `401` represents an expired browser session. Agent availability, delegated-token, provider, and transport failures are translated by Spring into the command surface's SSE `error` state rather than a browser `401`.
+- Settings are loaded at process startup. Restart the service after changing `.env`, especially `MEMO_AGENT_TOKEN_SECRET` or `MEMO_GROQ_API_KEY`.
+- When a coding agent starts the local stack for browser testing, Spring and this service must run on the host network. A sandbox-local listener may appear active while remaining unreachable from the browser.
+
+Integration verification should cover:
+
+1. `GET http://localhost:8010/ready` returns `200`.
+2. A fresh tenant login through Spring returns `200`.
+3. `POST /api/agent/ask/stream` through Spring returns `token`, `sources`, and `done` events.
+4. Submitting from the Angular command surface stays on `/app` and does not produce browser console errors.
+
+The current FastAPI route/orchestration suite contains `7` passing tests, and the local Angular → Spring → FastAPI → Spring tool-call path has been verified with a grounded ticket-count answer.
