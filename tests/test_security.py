@@ -19,6 +19,7 @@ def delegated_token(secret: str = "test-secret-with-at-least-32-bytes!!", **over
         "user_id": 42,
         "organization_id": 7,
         "role": "EMPLOYEE",
+        "scope": "tenant",
         "run_id": str(uuid4()),
         "jti": "token-1",
         "capabilities": ["context.read.self", "people.read.directory"],
@@ -54,6 +55,37 @@ def test_identity_exposes_delegated_context(monkeypatch) -> None:
     assert response.json()["user_id"] == 42
     assert response.json()["organization_id"] == 7
     assert response.json()["role"] == "EMPLOYEE"
+    assert response.json()["scope"] == "tenant"
+
+
+def test_platform_identity_has_no_organization(monkeypatch) -> None:
+    configure_test_settings(monkeypatch)
+    token = delegated_token(
+        organization_id=None,
+        role="SUPER_ADMIN",
+        scope="platform",
+        capabilities=["platform.overview.read", "platform.data.summary.read"],
+    )
+
+    response = client.get(
+        "/v1/agent/identity",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["organization_id"] is None
+    assert response.json()["scope"] == "platform"
+
+
+def test_platform_scope_rejects_tenant_role(monkeypatch) -> None:
+    configure_test_settings(monkeypatch)
+
+    response = client.get(
+        "/v1/agent/identity",
+        headers={"Authorization": f"Bearer {delegated_token(scope='platform', organization_id=None)}"},
+    )
+
+    assert response.status_code == 401
 
 
 def test_tool_catalog_is_filtered_by_delegated_capabilities(monkeypatch) -> None:

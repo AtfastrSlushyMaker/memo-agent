@@ -47,6 +47,36 @@ READ_ONLY_TOOLS = (
         description="Search visible people, departments, rooms, announcements, tickets, and leave records.",
         required_capability="search.read.tenant",
     ),
+    ToolDefinition(
+        name="memo.platform_overview",
+        description="Read platform-wide workspace counts, application health, database health, JVM data, and agent status.",
+        required_capability="platform.overview.read",
+    ),
+    ToolDefinition(
+        name="memo.list_workspaces",
+        description="List or search customer workspaces from the platform directory.",
+        required_capability="platform.organizations.read",
+    ),
+    ToolDefinition(
+        name="memo.get_workspace",
+        description="Read one workspace's platform-safe metadata, status, and user distribution.",
+        required_capability="platform.organizations.read",
+    ),
+    ToolDefinition(
+        name="memo.platform_data_catalog",
+        description="Read the allowlisted application table catalog and aggregate record counts.",
+        required_capability="platform.data.read",
+    ),
+    ToolDefinition(
+        name="memo.platform_data_summary",
+        description="Read aggregate active and archived record counts globally or for one workspace.",
+        required_capability="platform.data.summary.read",
+    ),
+    ToolDefinition(
+        name="memo.agent_operations",
+        description="Read private agent runtime status and aggregate usage telemetry.",
+        required_capability="platform.agent.operations.read",
+    ),
 )
 
 
@@ -120,6 +150,70 @@ TOOL_SCHEMAS = [
                 "required": ["query"],
                 "additionalProperties": False,
             },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "memo.platform_overview",
+            "description": "Read platform-wide workspace counts, system health, database health, JVM runtime, and agent status.",
+            "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "memo.list_workspaces",
+            "description": "List or search customer workspaces. Use an empty query for the newest workspaces.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string"},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 50},
+                },
+                "additionalProperties": False,
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "memo.get_workspace",
+            "description": "Read detailed platform metadata for one workspace by numeric ID.",
+            "parameters": {
+                "type": "object",
+                "properties": {"organization_id": {"type": "integer", "minimum": 1}},
+                "required": ["organization_id"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "memo.platform_data_catalog",
+            "description": "Read table names and global active or archived counts from the safe platform data catalog.",
+            "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "memo.platform_data_summary",
+            "description": "Read aggregate record counts without exposing row contents. Optionally scope counts to one workspace.",
+            "parameters": {
+                "type": "object",
+                "properties": {"organization_id": {"type": "integer", "minimum": 1}},
+                "additionalProperties": False,
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "memo.agent_operations",
+            "description": "Read agent enablement, readiness, version, failures, sessions, and aggregate workspace usage.",
+            "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
         },
     },
 ]

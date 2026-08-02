@@ -18,8 +18,9 @@ class AgentIdentityResponse(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     user_id: int
-    organization_id: int
+    organization_id: int | None
     role: str
+    scope: str
     run_id: str
     token_id: str
     capabilities: list[str]
@@ -70,6 +71,7 @@ def get_identity(principal: AgentPrincipal = Depends(get_agent_principal)) -> Ag
         user_id=principal.user_id,
         organization_id=principal.organization_id,
         role=principal.role,
+        scope=principal.scope,
         run_id=str(principal.run_id),
         token_id=principal.token_id,
         capabilities=sorted(principal.capabilities),

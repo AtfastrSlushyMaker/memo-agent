@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from typing import Any, AsyncIterator
 
@@ -51,6 +52,8 @@ class AgentOrchestrator:
     ) -> tuple[str, list[dict[str, Any]]]:
         backend = SpringToolClient(self._settings, delegated_token, principal)
         run = AgentRun(run_id=run_id)
+        if principal.scope == "platform":
+            return await self._platform_answer(backend, message, run)
         schemas = self._schemas_for(principal)
         if self._client is None:
             return await self._fallback(backend, message, run)
@@ -92,6 +95,11 @@ class AgentOrchestrator:
     ) -> AsyncIterator[tuple[str, Any]]:
         backend = SpringToolClient(self._settings, delegated_token, principal)
         run = AgentRun(run_id=run_id)
+        if principal.scope == "platform":
+            answer, sources = await self._platform_answer(backend, message, run)
+            yield "token", answer
+            yield "sources", sources
+            return
         schemas = self._schemas_for(principal)
         if self._client is None:
             answer, sources = await self._fallback(backend, message, run)
@@ -199,6 +207,116 @@ class AgentOrchestrator:
             schema for schema in TOOL_SCHEMAS
             if schema.get("function", {}).get("name") in allowed
         ]
+
+    async def _platform_answer(
+        self,
+        backend: SpringToolClient,
+        message: str,
+        run: AgentRun,
+    ) -> tuple[str, list[dict[str, Any]]]:
+        lowered = message.lower()
+        organization_id = self._organization_id_from(message)
+
+        if any(word in lowered for word in ("agent", "assistant", "groq", "query failure")):
+            payload = await backend.get_agent_operations()
+            self._add_source(run, {
+                "type": "AGENT",
+                "id": None,
+                "title": "Agent operations",
+                "url": "/platform/agent",
+            })
+            enabled = "enabled" if payload.get("enabled") else "disabled"
+            return (
+                f"The MEMO agent is {enabled} and its runtime is "
+                f"{str(payload.get('runtimeStatus', 'unknown')).lower()}. "
+                f"In the last 24 hours it handled {payload.get('queriesLast24Hours', 0)} queries, "
+                f"opened {payload.get('sessionsLast24Hours', 0)} sessions, and recorded "
+                f"{payload.get('failuresLast24Hours', 0)} failures."
+            ), run.sources
+
+        if any(word in lowered for word in ("database", "table", "record", "data")):
+            payload = await backend.get_platform_data_summary(organization_id)
+            self._add_source(run, {
+                "type": "PLATFORM_DATA",
+                "id": None,
+                "title": "Platform data summary",
+                "url": "/platform/data",
+            })
+            counts = payload.get("recordCounts") or {}
+            archived = payload.get("archivedRecordCounts") or {}
+            total = sum(value for value in counts.values() if isinstance(value, int))
+            archived_total = sum(value for value in archived.values() if isinstance(value, int))
+            scope = f"workspace #{organization_id}" if organization_id else "the platform"
+            largest = sorted(
+                ((key, value) for key, value in counts.items() if isinstance(value, int)),
+                key=lambda item: item[1],
+                reverse=True,
+            )[:5]
+            details = ", ".join(f"{key}: {value}" for key, value in largest) or "no active records"
+            return (
+                f"For {scope}, the allowlisted catalog contains {total} active and "
+                f"{archived_total} archived records across {payload.get('tableCount', 0)} tables. "
+                f"Largest active sets: {details}. Raw rows stay inside the platform data console."
+            ), run.sources
+
+        if organization_id is not None:
+            payload = await backend.get_organization(organization_id)
+            self._add_source(run, {
+                "type": "ORGANIZATION",
+                "id": organization_id,
+                "title": payload.get("name", f"Workspace #{organization_id}"),
+                "url": f"/platform/organizations/{organization_id}",
+            })
+            role_counts = payload.get("usersByRole") or {}
+            roles = ", ".join(f"{role}: {count}" for role, count in role_counts.items()) or "no users"
+            status = "active" if payload.get("active") else "suspended"
+            return (
+                f"{payload.get('name')} ({payload.get('slug')}) is {status}. "
+                f"It has {payload.get('userCount', 0)} users, "
+                f"{payload.get('activeUserCount', 0)} currently active. Roles: {roles}."
+            ), run.sources
+
+        if any(word in lowered for word in ("workspace", "organization", "tenant", "company")):
+            payload = await backend.list_organizations("", 20)
+            organizations = payload.get("organizations", [])
+            for organization in organizations:
+                current_id = organization.get("id")
+                self._add_source(run, {
+                    "type": "ORGANIZATION",
+                    "id": current_id,
+                    "title": organization.get("name", "Workspace"),
+                    "url": f"/platform/organizations/{current_id}",
+                })
+            if not organizations:
+                return "There are no workspaces in the platform directory.", run.sources
+            lines = [
+                f"{organization.get('name')} [#{organization.get('id')}]: "
+                f"{organization.get('userCount', 0)} users, "
+                f"{'active' if organization.get('active') else 'suspended'}"
+                for organization in organizations
+            ]
+            return "Current workspaces:\n" + "\n".join(f"- {line}" for line in lines), run.sources
+
+        payload = await backend.get_platform_overview()
+        self._add_source(run, {
+            "type": "PLATFORM",
+            "id": None,
+            "title": "Platform overview",
+            "url": "/platform",
+        })
+        health = payload.get("systemHealth") or {}
+        return (
+            f"MEMO has {payload.get('totalOrganizations', 0)} workspaces, "
+            f"{payload.get('activeOrganizations', 0)} active, and "
+            f"{payload.get('totalTenantUsers', 0)} tenant users. "
+            f"Application status is {str(health.get('applicationStatus', 'unknown')).lower()}, "
+            f"database status is {str(health.get('databaseStatus', 'unknown')).lower()}, and "
+            f"JVM heap use is {health.get('heapUsedMb', 0)} of {health.get('heapMaxMb', 0)} MB."
+        ), run.sources
+
+    def _organization_id_from(self, message: str) -> int | None:
+        match = re.search(r"(?:workspace|organization|tenant|company)\s*#?\s*(\d+)", message, re.IGNORECASE)
+        return int(match.group(1)) if match else None
 
     async def _fallback(self, backend: SpringToolClient, message: str, run: AgentRun) -> tuple[str, list[dict[str, Any]]]:
         lowered = message.lower()
