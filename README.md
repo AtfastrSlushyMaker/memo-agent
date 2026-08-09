@@ -40,25 +40,93 @@ The read-only command/search release is implemented end to end. It includes:
 
 Mutations, action confirmation, policy/document retrieval, and Typesense projections remain deliberately out of this read-only release.
 
-## Local development
+## Run locally
+
+### Prerequisites
+
+- Python `3.11` or newer
+- The MEMO Spring Boot backend running on `http://localhost:8089`
+- A dedicated delegation secret configured in both services
+- A Groq API key only when model-backed tenant answers are required
+
+The delegation secret must be different from Spring's ordinary `JWT_SECRET`. FastAPI verifies the short-lived service token Spring creates for each run; the browser never receives this secret or token.
+
+### 1. Create the environment
 
 ```bash
 python3.11 -m venv .venv
 source .venv/bin/activate
 python -m pip install -e '.[dev]'
 cp .env.example .env
-uvicorn app.main:app --reload --port 8010
 ```
 
-Set `MEMO_AGENT_TOKEN_SECRET` to the same dedicated delegation secret used by the Spring backend. Set `MEMO_GROQ_API_KEY` only in the agent service environment; it is never sent to Angular or stored in the MEMO repository. The default Groq model is `openai/gpt-oss-120b` and can be overridden with `MEMO_GROQ_MODEL`. If the Groq key is empty, deterministic read-only answers remain available for Workday, leave, ticket, and search queries.
+On systems where `python3.11` is not the executable name, use any installed `python3` whose version is at least 3.11.
 
-Run tests:
+### 2. Configure `.env`
+
+At minimum, replace the delegation-secret placeholder:
+
+```dotenv
+MEMO_BACKEND_BASE_URL=http://localhost:8089
+MEMO_AGENT_TOKEN_SECRET=use-the-same-dedicated-value-as-spring
+MEMO_GROQ_API_KEY=
+MEMO_GROQ_MODEL=openai/gpt-oss-120b
+```
+
+Configure Spring with the same value through `MEMO_AGENT_TOKEN_SECRET`. Do not reuse `JWT_SECRET`. Set `MEMO_GROQ_API_KEY` only in the agent environment; it is never sent to Angular or stored in the MEMO repository. If the provider key is empty, deterministic read-only answers remain available for supported Workday, leave, ticket, and search questions.
+
+Settings are loaded once at process startup. Restart the service after changing `.env`.
+
+### 3. Start the services
+
+Start Spring first from the main MEMO repository:
 
 ```bash
-pytest
+cd backend
+JAVA_HOME=/opt/homebrew/opt/openjdk@21 SPRING_PROFILES_ACTIVE=dev ./mvnw spring-boot:run
 ```
 
-The service health endpoint is available at `http://localhost:8010/health` and readiness is available at `http://localhost:8010/ready`.
+Then start the agent from this repository:
+
+```bash
+source .venv/bin/activate
+uvicorn app.main:app --host 127.0.0.1 --port 8010 --reload
+```
+
+For a production-style local process without reload:
+
+```bash
+.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8010
+```
+
+Do not expose port `8010` to the browser in production. Angular talks only to Spring at `/api/agent`.
+
+### 4. Verify startup
+
+```bash
+curl --fail http://localhost:8010/health
+curl --fail http://localhost:8010/ready
+curl --fail http://localhost:8089/actuator/health
+```
+
+`/health` confirms the FastAPI process is alive. `/ready` confirms required agent configuration is present. A full integration check must also sign in through Spring and submit one Ask MEMO request through the Angular command surface.
+
+### Run tests
+
+
+```bash
+.venv/bin/pytest -q
+```
+
+The current suite covers routes, delegated identity, capability filtering, direct answers, tool rounds, bounded exhaustion, and streamed final responses.
+
+### Common startup problems
+
+- `401` or `403` on a delegated tool call: confirm both services use the same `MEMO_AGENT_TOKEN_SECRET`, issuer, and audience, then restart them.
+- `/ready` is unavailable: verify `.env` exists and the delegation secret is not blank.
+- The browser cannot reach a service started by an automation sandbox: run Spring and FastAPI on the host network.
+- Tenant Ask works without model output: set a valid `MEMO_GROQ_API_KEY` and restart FastAPI.
+- Spring receives the stream but the UI appears buffered: keep the Spring-to-Uvicorn connection on HTTP/1.1 and preserve SSE proxy buffering headers.
 
 ## Planned service shape
 
