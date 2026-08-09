@@ -50,7 +50,7 @@ cp .env.example .env
 uvicorn app.main:app --reload --port 8010
 ```
 
-Set `MEMO_AGENT_TOKEN_SECRET` to the same dedicated delegation secret used by the Spring backend. Set `MEMO_GROQ_API_KEY` only in the agent service environment; it is never sent to Angular or stored in the MEMO repository. If the Groq key is empty, deterministic read-only answers remain available for Workday, leave, ticket, and search queries.
+Set `MEMO_AGENT_TOKEN_SECRET` to the same dedicated delegation secret used by the Spring backend. Set `MEMO_GROQ_API_KEY` only in the agent service environment; it is never sent to Angular or stored in the MEMO repository. The default Groq model is `openai/gpt-oss-120b` and can be overridden with `MEMO_GROQ_MODEL`. If the Groq key is empty, deterministic read-only answers remain available for Workday, leave, ticket, and search queries.
 
 Run tests:
 
@@ -113,4 +113,4 @@ Integration verification should cover:
 3. `POST /api/agent/ask/stream` through Spring returns `token`, `sources`, and `done` events.
 4. Submitting from the Angular command surface stays on `/app` and does not produce browser console errors.
 
-The current FastAPI route/orchestration suite contains `7` passing tests, and the local Angular → Spring → FastAPI → Spring tool-call path has been verified with a grounded ticket-count answer.
+The current FastAPI route/orchestration suite contains `14` passing tests, including final-response streaming and bounded tool-loop coverage. The local Angular → Spring → FastAPI → Spring tool-call path has been verified with a grounded ticket-count answer.

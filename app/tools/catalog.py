@@ -109,7 +109,7 @@ TOOL_SCHEMAS = [
         "type": "function",
         "function": {
             "name": "memo.get_my_tickets",
-            "description": "Read IT tickets visible to the caller and a compact ticket summary.",
+            "description": "Read IT tickets visible to the caller and a compact ticket summary. The openCount aggregate is the authoritative count of tickets not yet CLOSED; use it when answering how many tickets are open.",
             "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
         },
     },
