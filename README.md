@@ -113,12 +113,15 @@ curl --fail http://localhost:8089/actuator/health
 
 ### Run tests
 
-
 ```bash
 .venv/bin/pytest -q
 ```
 
 The current suite covers routes, delegated identity, capability filtering, direct answers, tool rounds, bounded exhaustion, and streamed final responses.
+
+### Continuous integration
+
+GitHub Actions runs `.github/workflows/ci.yml` for pull requests to `main` and pushes to `main`. The job uses Python 3.12, installs the agent with its development dependencies, compiles `app/` and `tests/`, and runs the complete pytest suite. It has read-only repository permissions and does not deploy the service or receive provider/delegation secrets.
 
 ### Common startup problems
 
