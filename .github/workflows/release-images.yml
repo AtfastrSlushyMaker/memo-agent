@@ -1,6 +1,9 @@
 name: memo-agent release image
 
 on:
+  push:
+    tags:
+      - "v*.*.*"
   workflow_dispatch:
     inputs:
       version:
@@ -30,6 +33,21 @@ jobs:
       - name: Set up Buildx
         uses: docker/setup-buildx-action@v3
 
+      - name: Resolve release version
+        id: release
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${{ inputs.version }}"
+          if [ -z "$version" ]; then
+            version="${GITHUB_REF_NAME#v}"
+          fi
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "Release version must be semantic-version shaped: $version" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
       - name: Build and publish agent
         uses: docker/build-push-action@v6
         with:
@@ -37,7 +55,7 @@ jobs:
           file: Dockerfile
           push: true
           tags: |
-            ${{ secrets.DOCKERHUB_USERNAME }}/memo-agent:${{ inputs.version }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/memo-agent:${{ steps.release.outputs.version }}
             ${{ secrets.DOCKERHUB_USERNAME }}/memo-agent:${{ github.sha }}
           cache-from: type=gha,scope=memo-agent-release
           cache-to: type=gha,mode=max,scope=memo-agent-release
