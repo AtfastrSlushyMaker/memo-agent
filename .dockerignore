@@ -4,3 +4,8 @@ __pycache__
 .env
 .git
 .DS_Store
+*.md
+tests
+dist
+build
+*.egg-info
